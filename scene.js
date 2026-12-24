@@ -17,19 +17,19 @@ const scene = (() => {
   // on: the samples sounding now. all: every sample on the wall. p: how far through the song, 0..1
   function draw(on, all, p) {
     const box = back.getBoundingClientRect(), disc = document.getElementById('deck').getBoundingClientRect(); W = box.width; H = box.height; if (!W || !H || !disc.width) return;
-    const k = still ? p * 60 : performance.now() / 1000, u = Math.min(disc.width / 1100, disc.height / 1040), hasDisc = disc.width > 0;
-    const cx = hasDisc ? disc.left - box.left + disc.width / 2 - 30 * u : W * .25, cy = hasDisc ? disc.top - box.top + disc.height / 2 : H * .5, R = hasDisc ? 490 * u : H * .4, sea = H - Math.max(54, H * .125);
+    const k = still ? p * 60 : performance.now() / 1000, u = Math.min(disc.width, disc.height) / 1160, hasDisc = disc.width > 0;
+    const cx = hasDisc ? disc.left - box.left + disc.width / 2 : W * .25, cy = hasDisc ? disc.top - box.top + disc.height / 2 : H * .5, R = hasDisc ? 490 * u : H * .4, sea = H - (small() ? 34 : Math.max(54, H * .125));
     const ease = (a, b) => a + (b - a) * .05; amp = ease(amp, on.some(drum) ? 1 : 0); birds = ease(birds, on.some(voice) ? 1 : 0); glow = ease(glow, Math.min(1, on.length / 5));
     const c = prep(back); c.fillStyle = T.sky[2]; c.fillRect(0, 0, W, H);
     for (const [i, m] of [[1, 2.05], [0, 1.5]]) circ(c, cx, cy, R * (m + glow * .1 + Math.sin(k * .4 + i) * .012), T.sky[i]);
     // rays, longer when more is playing
     c.save(); c.translate(cx, cy); c.rotate(k * .012); c.fillStyle = T.label; c.globalAlpha = T.night ? .5 : .9;
-    for (let i = 0; i < 48; i++) { c.rotate(TAU / 48); c.beginPath(); c.roundRect(R * 1.055, -R * .007, R * (.03 + (i % 2 ? .035 : .015) + glow * (i % 2 ? .1 : .05)), R * .014, R * .007); c.fill(); } c.restore();
+    for (let i = 0; i < 48; i++) { c.rotate(TAU / 48); c.beginPath(); c.roundRect(R * 1.055, -R * .007, R * (.025 + (i % 2 ? .03 : .012) + glow * (i % 2 ? .06 : .03)), R * .014, R * .007); c.fill(); } c.restore();
     if (T.night) for (let i = 0; i < 150; i++) { c.globalAlpha = .35 + .5 * Math.abs(Math.sin(k * (.3 + rnd(i)) + i)); circ(c, rnd(i + 1) * W, rnd(i + 300) * sea, .7 + 1.3 * rnd(i + 70), '#fff'); }
     else { c.save(); c.beginPath(); c.rect(0, 0, innerWidth > 900 ? document.getElementById('wall').getBoundingClientRect().left - 14 : W, H); c.clip(); for (let i = 0; i < 5; i++) { const q = H * (.022 + .014 * rnd(i + 5)), x = ((rnd(i + 20) * W + k * (3 + 2 * i)) % (W + 240)) - 120, y = H * (.07 + .5 * rnd(i + 9)); c.globalAlpha = .5; c.fillStyle = '#fff'; c.beginPath(); c.roundRect(x - q * 3, y, q * 6, q * 1.1, q * .55); c.roundRect(x - q * 1.4, y - q * .8, q * 3.4, q * 1.3, q * .65); c.fill(); } c.restore(); }
     c.globalAlpha = 1;
     // voices bring the birds, over the record's shoulders and clear of the song names
-    for (let i = 0; i < 9; i++) { const a = clamp(birds * 1.7 - i * .08, 0, 1); if (a < .02) continue; const left = i < 5, ang = left ? .42 + i * .13 : .55 + (i - 5) * .13, far = R * (1.17 + .2 * rnd(i + 40)), x = clamp(cx + (left ? -1 : 1) * far * Math.cos(ang) + Math.sin(k * .5 + i) * 14, 22, W - 22), y = Math.max(82 + rnd(i) * 10, cy - far * Math.sin(ang)) + (1 - a) * 30 + Math.sin(k + i * 2) * 5, w = clamp(H * .02, 9, 17) * (.8 + .4 * rnd(i)), f = Math.sin(k * 5.5 + i * 1.7) * w * .5; c.globalAlpha = a; c.beginPath(); c.moveTo(x - w, y - f); c.quadraticCurveTo(x - w * .4, y - w * .55 - f * .3, x, y); c.quadraticCurveTo(x + w * .4, y - w * .55 - f * .3, x + w, y - f); c.lineWidth = 2.8; c.lineCap = 'round'; c.strokeStyle = T.ink; c.stroke(); }
+    for (let i = 0; i < 9; i++) { const a = clamp(birds * 1.7 - i * .08, 0, 1); if (a < .02) continue; const left = i < 5, ang = left ? .42 + i * .13 : .55 + (i - 5) * .13, far = R * (1.17 + .2 * rnd(i + 40)), x = clamp(cx + (left ? -1 : 1) * far * Math.cos(ang) + Math.sin(k * .5 + i) * 14, 22, W - 22), y = Math.max((small() ? 66 : 82) + rnd(i) * 10, cy - far * Math.sin(ang)) + (1 - a) * 30 + Math.sin(k + i * 2) * 5, w = clamp(H * .02, 9, 17) * (.8 + .4 * rnd(i)), f = Math.sin(k * 5.5 + i * 1.7) * w * .5; c.globalAlpha = a; c.beginPath(); c.moveTo(x - w, y - f); c.quadraticCurveTo(x - w * .4, y - w * .55 - f * .3, x, y); c.quadraticCurveTo(x + w * .4, y - w * .55 - f * .3, x + w, y - f); c.lineWidth = 2.8; c.lineCap = 'round'; c.strokeStyle = T.ink; c.stroke(); }
     c.globalAlpha = 1;
     // in front of the record: the water (or the hills) it sits in
     const f = prep(front), band = (H - sea) / 3;

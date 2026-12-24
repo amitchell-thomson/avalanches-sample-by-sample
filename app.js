@@ -109,10 +109,13 @@ function draw() {
   }));
   fit(); drawDisc(); paintSel(); if (editing) tool.list();
 }
-function fit() {
-  const w = $('wall'), W = w.clientWidth, H = innerWidth > 900 ? w.clientHeight : 1e4, n = list.length || 1; let best = [0, 4];
-  for (let c = innerWidth > 900 ? 3 : 4; c <= 9; c++) { const s = Math.min(W / (c * 1.28 - .06), H / Math.ceil(n / c) - 14, 150); if (s > best[0]) best = [s, c]; }
-  w.style.setProperty('--s', Math.max(40, best[0]) + 'px'); w.style.gridTemplateColumns = `repeat(${best[1]},var(--s))`;
+const tall = matchMedia('(max-width:900px) and (orientation:portrait)'), low = matchMedia('(orientation:landscape) and (max-height:520px)');
+const small = () => tall.matches || low.matches;
+function fit() { // the biggest sleeves that leave the record its share, and a sky that ends where the scene should
+  const w = $('wall'), m = w.closest('main'), W = w.clientWidth, g = small() ? 8 : 14, H = tall.matches ? m.clientHeight * .37 : w.clientHeight, n = list.length || 1; let best = [0, 4];
+  for (let c = 3; c <= 13; c++) { const s = Math.min(W / (c * 1.28 - .06), H / Math.ceil(n / c) - g, small() ? 110 : 150); if (s > best[0]) best = [s, Math.min(c, n)]; }
+  w.style.setProperty('--s', Math.max(24, best[0]) + 'px'); w.style.rowGap = g + 'px'; w.style.gridTemplateColumns = `repeat(${best[1]},var(--s))`;
+  document.documentElement.style.setProperty('--skyH', (tall.matches ? $('deckBox').getBoundingClientRect().bottom : document.querySelector('footer').getBoundingClientRect().top) + 'px');
 }
 function drawDisc() {
   const rings = list.filter(s => runsOf(s).length).sort((a, b) => (a.year ?? 3000) - (b.year ?? 3000)), step = Math.min(38, 300 / Math.max(1, rings.length)), wide = step * .72;
@@ -175,7 +178,7 @@ function frame() {
   if (song) {
     const t = main.now(); $('spin')?.setAttribute('transform', `rotate(${NEEDLE - t / song.dur * 360})`);
     for (const s of list) { const e = els.get(s.id); if (!e) continue; e.b.classList.toggle('on', isOn(s, t)); for (const { p, u, wide } of e.arcs) { const on = t >= u[0] && t < endOf(u); p.style.strokeWidth = on ? wide * 1.35 : wide * .8; p.style.strokeOpacity = on || s === sel ? 1 : t >= endOf(u) ? .35 : .7; } }
-    const stuck = [main, orig].find(d => d.need && performance.now() - d.need.since > 3000); $('tap').hidden = !stuck; if (stuck) $('tap').textContent = `YouTube may show an advert first. Press Skip on the ${stuck === main ? 'left' : 'right'} video when you can, or tap it if nothing is moving.`;
+    const stuck = [main, orig].find(d => d.need && performance.now() - d.need.since > 3000); $('tap').hidden = !stuck; $('songPl').classList.toggle('big', stuck === main); $('origPl').classList.toggle('big', stuck === orig); if (stuck) $('tap').textContent = small() ? 'YouTube may show an advert first. Press Skip when you can, or tap the video if nothing is moving.' : `YouTube may show an advert first. Press Skip on the ${stuck === main ? 'left' : 'right'} video when you can, or tap it if nothing is moving.`;
     if (editing) tool.frame();
     const on = list.filter(s => isOn(s, t)), key = on.map(s => s.id).join(); scene.draw(on, list, clamp(t / song.dur, 0, 1));
     if (key !== nowKey) { nowKey = key; $('now').replaceChildren(...on.map(s => { const b = document.createElement('button'), i = document.createElement('i'); i.style.background = s.pal[0]; b.append(i, s.title); b.title = [s.title, s.artist, s.year].filter(Boolean).join(', '); b.onclick = () => { select(s, false); hold(s); }; return b; })); }
@@ -220,11 +223,11 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { if (e.key === ' ' && e.target.tagName === 'BUTTON') e.preventDefault(); });
 $('look').onclick = () => { const p = document.body.classList.toggle('plain'); $('look').setAttribute('aria-pressed', !p); try { localStorage.setItem('plain', p ? 1 : ''); } catch {} };
 try { if (localStorage.getItem('plain')) $('look').click(); } catch {}
-new ResizeObserver(fit).observe($('wallBox'));
+{ const o = new ResizeObserver(fit); for (const e of [$('wallBox'), $('deckBox'), document.body]) o.observe(e); }
 
 (async () => {
   const get = (u, d) => fetch(u).then(r => r.ok ? r.json() : d).catch(() => d);
-  [songs, edits, canEdit] = await Promise.all([get('songs.json?v=2c069b2e', []), get('edits.json?v=2c069b2e', {}), false]);
+  [songs, edits, canEdit] = await Promise.all([get('songs.json?v=15fd0430', []), get('edits.json?v=15fd0430', {}), false]);
   if (!songs.length) { $('title').textContent = "The songs didn't load"; return; }
   $('editBtn').hidden = !canEdit; saved = JSON.stringify(edits);
   $('songs').replaceChildren(...songs.map(s => { const b = document.createElement('button'), d = document.createElement('i'), n = document.createElement('span'), c = THEMES[s.title] ?? T;
