@@ -224,7 +224,7 @@ new ResizeObserver(fit).observe($('wallBox'));
 
 (async () => {
   const get = (u, d) => fetch(u).then(r => r.ok ? r.json() : d).catch(() => d);
-  [songs, edits, canEdit] = await Promise.all([get('songs.json', []), get('edits.json', {}), false]);
+  [songs, edits, canEdit] = await Promise.all([get('songs.json?v=2c069b2e', []), get('edits.json?v=2c069b2e', {}), false]);
   if (!songs.length) { $('title').textContent = "The songs didn't load"; return; }
   $('editBtn').hidden = !canEdit; saved = JSON.stringify(edits);
   $('songs').replaceChildren(...songs.map(s => { const b = document.createElement('button'), d = document.createElement('i'), n = document.createElement('span'), c = THEMES[s.title] ?? T;
