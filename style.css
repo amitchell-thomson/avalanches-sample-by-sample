@@ -59,3 +59,4 @@ footer{position:sticky;bottom:0;z-index:20;height:auto;grid-template-columns:1fr
 
 @media(max-width:900px){#info{display:block;white-space:normal}#info b{display:block;white-space:nowrap}#info span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}}
 @media(min-width:901px) and (max-width:1300px){footer{grid-template-columns:220px minmax(0,1fr) 220px}#mid{padding:12px 14px}#mid .main{gap:5px}footer button{padding:0 10px}#play,#play:hover{min-width:98px}}
+@media(min-width:901px) and (max-width:1120px){footer{grid-template-columns:200px minmax(0,1fr) 200px}#mid{padding:12px 10px}}
