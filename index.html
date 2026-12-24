@@ -15,8 +15,8 @@
   <div id="mid">
     <div id="info"><b id="sName"></b><span id="sWho"></span></div>
     <div class="row main"><button id="play">Play song</button><button id="inSong">In the song</button><button id="inOrig">The original</button><button id="ab">Back and forth</button><button id="both">Both at once</button></div>
-    <label class="strip"><span>Song</span><canvas id="songStrip" tabindex="0" role="slider" aria-label="Position in the song" aria-valuemin="0"></canvas><output id="songT"></output></label>
-    <label class="strip"><span>Original</span><canvas id="origStrip" tabindex="0" role="slider" aria-label="Position in the original" aria-valuemin="0"></canvas><output id="origT"></output></label>
+    <div class="strip" id="sRow"><button class="disk" id="sBtn" aria-label="Play the song"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8.500 5.200v13.600a.9.9 0 0 0 1.400.75l10-6.800a.9.9 0 0 0 0-1.500l-10-6.800a.9.9 0 0 0-1.400.75z"/><path class="i-pause" d="M7 5h3.600v14H7zM13.400 5H17v14h-3.600z"/></svg></button><div class="track"><p><span class="kind">Song</span><b id="mName"></b><span class="who" id="mWho"></span><output id="songT"></output></p><canvas id="songStrip" tabindex="0" role="slider" aria-label="Position in the song" aria-valuemin="0"></canvas></div></div>
+    <div class="strip" id="oRow"><button class="disk" id="oBtn" aria-label="Play the original"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8.500 5.200v13.600a.9.9 0 0 0 1.400.75l10-6.800a.9.9 0 0 0 0-1.500l-10-6.800a.9.9 0 0 0-1.400.75z"/><path class="i-pause" d="M7 5h3.600v14H7zM13.400 5H17v14h-3.600z"/></svg></button><div class="track"><p><span class="kind">Original</span><b id="oName"></b><span class="who" id="oWho"></span><output id="origT"></output></p><canvas id="origStrip" tabindex="0" role="slider" aria-label="Position in the original" aria-valuemin="0"></canvas></div></div>
   </div>
   <div class="pl"><div id="origYT"></div><div id="noOrig"><p id="noMsg"></p><a id="find" target="_blank" rel="noopener">Find it on YouTube</a></div></div>
 </footer>

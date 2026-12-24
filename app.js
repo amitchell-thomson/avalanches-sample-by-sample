@@ -94,12 +94,12 @@ function draw() {
   list = song.samples.filter(s => editing || !ed(s).hidden && (!s.maybe || ed(s).checked)).sort((a, b) => first(a) - first(b));
   song.samples.forEach((s, i) => { s.pal = PAL[i % PAL.length]; s.art = (i * 5) % ART.length; });
   const timed = list.filter(s => runsOf(s).length).length, done = song.samples.filter(s => ed(s).checked).length;
-  $('count').textContent = (song.album === song.title ? 'The title track' : `From ${song.album}`) + `. ${list.length} records we know are in it.` + (canEdit ? ` ${done} checked by ear.` : '');
+  $('count').textContent = (song.album === song.title ? 'The title track' : `From ${song.album}`) + `. ${list.length} known samples.` + (canEdit ? ` ${done} checked by ear.` : '');
   els = new Map();
   $('wall').replaceChildren(...list.map(s => {
     const b = document.createElement('button'); b.className = 'sl' + (runsOf(s).length ? '' : ' untimed'); b.title = [s.title, s.artist, s.year].filter(Boolean).join(', '); b.setAttribute('aria-label', b.title);
     b.innerHTML = `<span class="art" style="--A:${s.pal[0]};--B:${s.pal[1]};--C:${s.pal[2]}"><span class="disc"></span><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="var(--a)"/>${ART[s.art]()}</svg></span><span class="cap"></span>`;
-    b.querySelector('.cap').textContent = s.title; b.onclick = () => select(s, true); els.set(s.id, { b, arcs: [] }); return b;
+    b.querySelector('.cap').textContent = s.title; b.onclick = () => { select(s, true); hold(s); }; els.set(s.id, { b, arcs: [] }); return b;
   }));
   fit(); drawDisc(); paintSel(); if (editing) tool.list();
 }
@@ -125,9 +125,22 @@ function drawDisc() {
     const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('class', 'arc'); p.setAttribute('d', arc(r, u[0], Math.max(endOf(u), u[0] + .6))); p.setAttribute('stroke', s.pal[0]);
     if (u[1] == null) p.setAttribute('stroke-dasharray', '5 3'); // end not known
     const tip = document.createElementNS('http://www.w3.org/2000/svg', 'title'); tip.textContent = `${s.title}, from ${fmt(u[0])}`; p.append(tip);
-    p.onclick = () => select(s, true, j); $('arcs').append(p); els.get(s.id).arcs.push({ p, u, wide }); }); });
+    p.onclick = () => { select(s, true, j); hold(s); }; $('arcs').append(p); els.get(s.id).arcs.push({ p, u, wide }); }); });
 }
 let cueT;
+// The bar at the bottom follows the song. When records overlap it takes the shorter one, as the longer one gets its turn later.
+// A record someone clicked stays put for up to 10 seconds first.
+let held = null;
+const hold = s => { held = { s, at: performance.now() }; };
+function follow(t) {
+  if (!main.playing || main.need) return;
+  if (held) { const age = performance.now() - held.at; if (age < 1500 || age < 10000 && isOn(held.s, t)) return; held = null; }
+  let best = null;
+  for (const s of list) runsOf(s).forEach((u, j) => { const len = endOf(u) - u[0]; if (t >= u[0] && t < endOf(u) && (!best || len < best.len)) best = { s, j, len }; });
+  if (!best || best.s === sel && best.j === cur) return;
+  const same = best.s === sel; cur = best.j; if (same) return;
+  const s = sel = best.s; mark(); paintSel(); clearTimeout(cueT); cueT = setTimeout(() => { if (sel === s && !orig.playing && !orig.need) { orig.cue(origYT(s) ?? null, origAt(s)); showOrig(); } }, 500);
+}
 function select(s, go, j = 0, lead = 0) {
   if (!s) return; sel = s; cur = clamp(j, 0, Math.max(0, runsOf(s).length - 1)); mark();
   orig.pause(); paintSel(); clearTimeout(cueT);
@@ -159,12 +172,16 @@ function frame() {
     const stuck = [main, orig].find(d => d.need?.tries >= 2 && !d.playing); $('tap').hidden = !stuck; if (stuck) $('tap').textContent = `Not playing? Tap the ${stuck === main ? 'left' : 'right'} video once to start it`;
     if (editing) tool.frame();
     const on = list.filter(s => isOn(s, t)), key = on.map(s => s.id).join(); scene.draw(on, list, clamp(t / song.dur, 0, 1));
-    if (key !== nowKey) { nowKey = key; $('now').replaceChildren(...on.map(s => { const b = document.createElement('button'), i = document.createElement('i'); i.style.background = s.pal[0]; b.append(i, s.title); b.title = [s.title, s.artist, s.year].filter(Boolean).join(', '); b.onclick = () => select(s, false); return b; })); }
+    if (key !== nowKey) { nowKey = key; $('now').replaceChildren(...on.map(s => { const b = document.createElement('button'), i = document.createElement('i'); i.style.background = s.pal[0]; b.append(i, s.title); b.title = [s.title, s.artist, s.year].filter(Boolean).join(', '); b.onclick = () => { select(s, false); hold(s); }; return b; })); }
+    if (!editing) follow(t);
     strip($('songStrip'), song.dur, t, sel ? runsOf(sel).map((r, i) => [r[0], endOf(r), sel.pal[0], i === cur ? 1 : .55]) : []);
     const od = orig.dur(), a = sel ? origAt(sel) : 0; strip($('origStrip'), od, orig.now(), sel && od ? [[a, Math.min(od, a + origLen(sel)), sel.pal[0], 1]] : []);
     $('songT').textContent = fmt(t) + ' / ' + fmt(song.dur); $('origT').textContent = od && origYT(sel) ? fmt(orig.now()) + ' / ' + fmt(od) : '';
     $('songStrip').setAttribute('aria-valuenow', Math.round(t)); $('songStrip').setAttribute('aria-valuetext', fmt(t)); $('origStrip').setAttribute('aria-valuenow', Math.round(orig.now()));
     $('play').textContent = main.playing ? 'Pause song' : 'Play song';
+    for (const [btn, d, what] of [['sBtn', main, 'the song'], ['oBtn', orig, 'the original']]) { const b = $(btn), busy = !!d.need && d.need.tries < 2, l = (d.playing ? 'Pause ' : 'Play ') + what; b.classList.toggle('playing', d.playing || busy); b.parentNode.classList.toggle('live', d.playing || busy); if (b.title !== l) { b.title = l; b.setAttribute('aria-label', l); } }
+    $('oBtn').disabled = $('inOrig').disabled; if (sel) $('oRow').style.setProperty('--c', sel.pal[0]);
+    for (const [to, v] of [['mName', song.title], ['mWho', 'The Avalanches'], ['oName', $('sName').textContent], ['oWho', $('sWho').textContent]]) if ($(to).textContent !== v) $(to).textContent = v;
   }
   requestAnimationFrame(frame);
 }
@@ -185,13 +202,14 @@ addEventListener('beforeunload', e => { if (canEdit && patches().length) e.preve
 function setEditing(v) { editing = v; $('editBtn').setAttribute('aria-pressed', v); $('editBtn').textContent = v ? 'Back to the record' : 'Timing tool'; document.body.classList.toggle('tooling', v); $('tool').hidden = !v; draw(); if (v) tool.open(); }
 $('editBtn').onclick = () => setEditing(!editing);
 $('play').onclick = () => { mark(); if (main.playing) main.pause(); else { orig.pause(); main.play(); } };
-$('inSong').onclick = () => playSong(editing ? 1.5 : 0); $('inOrig').onclick = () => playOrig(() => mark()); $('ab').onclick = backAndForth; $('both').onclick = both;
+$('sBtn').onclick = () => $('play').click(); $('oBtn').onclick = () => $('inOrig').click();
+$('inSong').onclick = () => playSong(editing ? 1.5 : 0); $('inOrig').onclick = () => { if (!editing && orig.playing) { orig.pause(); mark(); } else playOrig(() => mark()); }; $('ab').onclick = backAndForth; $('both').onclick = both;
 function seeker(cv, deck, dur) { const go = e => { const r = cv.getBoundingClientRect(); deck.seek(clamp((e.clientX - r.left) / r.width, 0, 1) * dur()); }; cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); go(e); cv.onpointermove = go; }; cv.onpointerup = cv.onpointercancel = () => cv.onpointermove = null; cv.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); deck.seek(clamp(deck.now() + d * (e.shiftKey ? 5 : 1), 0, dur())); } }; }
 seeker($('songStrip'), main, () => song.dur); seeker($('origStrip'), orig, () => orig.dur());
 const typing = e => /SELECT/.test(e.target.tagName) || (e.target.tagName === 'INPUT' && e.target.type !== 'checkbox');
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || typing(e)) return; const k = e.key.toLowerCase();
-  if (k === ' ') { e.preventDefault(); if (!e.repeat) $('play').click(); } else if (k === 'x' && !e.repeat) $(live === 'inSong' || main.playing ? 'inOrig' : 'inSong').click();
+  if (k === ' ') { e.preventDefault(); if (!e.repeat) $('play').click(); } else if (k === 'x' && !e.repeat) $(live === 'inSong' || main.playing ? 'inOrig' : editing ? 'inSong' : 'play').click();
 });
 addEventListener('keyup', e => { if (e.key === ' ' && e.target.tagName === 'BUTTON') e.preventDefault(); });
 $('look').onclick = () => { const p = document.body.classList.toggle('plain'); $('look').setAttribute('aria-pressed', !p); try { localStorage.setItem('plain', p ? 1 : ''); } catch {} };
