@@ -175,7 +175,7 @@ function frame() {
   if (song) {
     const t = main.now(); $('spin')?.setAttribute('transform', `rotate(${NEEDLE - t / song.dur * 360})`);
     for (const s of list) { const e = els.get(s.id); if (!e) continue; e.b.classList.toggle('on', isOn(s, t)); for (const { p, u, wide } of e.arcs) { const on = t >= u[0] && t < endOf(u); p.style.strokeWidth = on ? wide * 1.35 : wide * .8; p.style.strokeOpacity = on || s === sel ? 1 : t >= endOf(u) ? .35 : .7; } }
-    const stuck = [main, orig].find(d => d.need && performance.now() - d.need.since > 3000); $('tap').hidden = !stuck; if (stuck) $('tap').textContent = `YouTube may show an advert first. If nothing is moving, tap the ${stuck === main ? 'left' : 'right'} video.`;
+    const stuck = [main, orig].find(d => d.need && performance.now() - d.need.since > 3000); $('tap').hidden = !stuck; if (stuck) $('tap').textContent = `YouTube may show an advert first. Press Skip on the ${stuck === main ? 'left' : 'right'} video when you can, or tap it if nothing is moving.`;
     if (editing) tool.frame();
     const on = list.filter(s => isOn(s, t)), key = on.map(s => s.id).join(); scene.draw(on, list, clamp(t / song.dur, 0, 1));
     if (key !== nowKey) { nowKey = key; $('now').replaceChildren(...on.map(s => { const b = document.createElement('button'), i = document.createElement('i'); i.style.background = s.pal[0]; b.append(i, s.title); b.title = [s.title, s.artist, s.year].filter(Boolean).join(', '); b.onclick = () => { select(s, false); hold(s); }; return b; })); }
