@@ -38,7 +38,7 @@ class Deck {
   constructor(el, onError) { this.el = el; this.onError = onError; this.id = null; this.t = 0; this.at = 0; this.playing = false; this.stop = null; }
   boot() { this.p = new YT.Player(this.el, { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, controls: 1, disablekb: 1 }, events: {
     onReady: () => { this.ready = true; if (this.want) this.cue(...this.want); },
-    onStateChange: e => { this.playing = e.data === 1; if (this.playing) { this.need = null; this.sync(true); const f = this.onPlay; this.onPlay = null; f?.(); } else if (!this.need) this.sync(true); },
+    onStateChange: e => { this.playing = e.data === 1; if (this.playing) { if (this.need?.jump) this.p.seekTo(this.need.from, true); this.need = null; this.sync(true); const f = this.onPlay; this.onPlay = null; f?.(); } else if (!this.need) this.sync(true); },
     onError: e => { this.playing = false; this.bad = this.id; this.code = e.data; this.onError(); } } }); }
   cue(id, at = 0) { this.want = [id, at]; this.stop = null; if (!this.ready) return; if (id === this.id) return; this.id = id; this.bad = null; this.need = null; this.cued = performance.now(); this.t = at; this.playing = false; if (id) this.p.cueVideoById(id, at); else this.p.stopVideo(); }
   sync(hard) { if (!this.ready || !this.id || this.need || this.video() !== this.id) return; const t = this.p.getCurrentTime?.() ?? 0; if (hard || Math.abs(t - this.now()) > .12) { this.t = t; this.at = performance.now(); } }
@@ -46,16 +46,22 @@ class Deck {
   // Two players loading at once can make YouTube drop one of the requests without an error, so check and ask again
   nudge() {
     if (!this.ready || !this.id || this.bad) return; const now = performance.now(), n = this.need;
-    if (n) { if (now - n.at > (this.p.getPlayerState() === 3 ? 5000 : 1300) && n.tries < 3) { n.tries++; n.at = now; this.p.loadVideoById({ videoId: this.id, startSeconds: n.from }); } }
+    // On a public site YouTube often plays an advert first, and reports it as "not started" (-1) or "loading" (3).
+    // Asking again then would restart the advert, so only ask again if the request really went missing.
+    if (n) { const lost = this.video() !== this.id || this.p.getPlayerState() === 5; if (lost && now - n.at > 1300 && n.tries < 3) { n.tries++; n.at = now; this.p.loadVideoById({ videoId: this.id, startSeconds: n.from }); } }
     else if (this.video() !== this.id && now - this.cued > 1500) { this.cued = now; this.p.cueVideoById(this.id, this.t); }
   }
   now() { return this.playing ? this.t + (performance.now() - this.at) / 1000 * (this.p.getPlaybackRate?.() || 1) : this.t; }
   dur() { return this.p?.getDuration?.() || 0; }
   play(at, until, then) {
     if (!this.ready || !this.id || this.bad) return false;
+    if (this.need && this.video() === this.id && [-1, 3].includes(this.p.getPlayerState())) { // an advert is on: keep it going and jump once the video starts
+      if (at != null) { this.need.from = at; this.need.jump = true; this.t = at; }
+      this.stop = until == null ? null : { from: this.need.from, until, then, armed: false }; this.p.playVideo(); return true;
+    }
     // jumping inside a video that is only queued silently fails, so load it at the right point instead
     const started = this.video() === this.id && !this.need && [1, 2, 3].includes(this.p.getPlayerState?.()), from = at ?? this.now();
-    if (!this.playing || !started) this.need = { from, at: performance.now(), tries: 0 };
+    if (!this.playing || !started) this.need = { from, at: performance.now(), since: performance.now(), tries: 0 };
     if (!started) this.p.loadVideoById({ videoId: this.id, startSeconds: from }); else if (at != null) this.p.seekTo(at, true);
     if (at != null) { this.t = at; this.at = performance.now(); }
     this.stop = until == null ? null : { from: at ?? this.now(), until, then, armed: false };
@@ -169,7 +175,7 @@ function frame() {
   if (song) {
     const t = main.now(); $('spin')?.setAttribute('transform', `rotate(${NEEDLE - t / song.dur * 360})`);
     for (const s of list) { const e = els.get(s.id); if (!e) continue; e.b.classList.toggle('on', isOn(s, t)); for (const { p, u, wide } of e.arcs) { const on = t >= u[0] && t < endOf(u); p.style.strokeWidth = on ? wide * 1.35 : wide * .8; p.style.strokeOpacity = on || s === sel ? 1 : t >= endOf(u) ? .35 : .7; } }
-    const stuck = [main, orig].find(d => d.need?.tries >= 2 && !d.playing); $('tap').hidden = !stuck; if (stuck) $('tap').textContent = `Not playing? Tap the ${stuck === main ? 'left' : 'right'} video once to start it`;
+    const stuck = [main, orig].find(d => d.need && performance.now() - d.need.since > 3000); $('tap').hidden = !stuck; if (stuck) $('tap').textContent = `YouTube may show an advert first. If nothing is moving, tap the ${stuck === main ? 'left' : 'right'} video.`;
     if (editing) tool.frame();
     const on = list.filter(s => isOn(s, t)), key = on.map(s => s.id).join(); scene.draw(on, list, clamp(t / song.dur, 0, 1));
     if (key !== nowKey) { nowKey = key; $('now').replaceChildren(...on.map(s => { const b = document.createElement('button'), i = document.createElement('i'); i.style.background = s.pal[0]; b.append(i, s.title); b.title = [s.title, s.artist, s.year].filter(Boolean).join(', '); b.onclick = () => { select(s, false); hold(s); }; return b; })); }
@@ -179,7 +185,7 @@ function frame() {
     $('songT').textContent = fmt(t) + ' / ' + fmt(song.dur); $('origT').textContent = od && origYT(sel) ? fmt(orig.now()) + ' / ' + fmt(od) : '';
     $('songStrip').setAttribute('aria-valuenow', Math.round(t)); $('songStrip').setAttribute('aria-valuetext', fmt(t)); $('origStrip').setAttribute('aria-valuenow', Math.round(orig.now()));
     $('play').textContent = main.playing ? 'Pause song' : 'Play song';
-    for (const [btn, d, what] of [['sBtn', main, 'the song'], ['oBtn', orig, 'the original']]) { const b = $(btn), busy = !!d.need && d.need.tries < 2, l = (d.playing ? 'Pause ' : 'Play ') + what; b.classList.toggle('playing', d.playing || busy); b.parentNode.classList.toggle('live', d.playing || busy); if (b.title !== l) { b.title = l; b.setAttribute('aria-label', l); } }
+    for (const [btn, d, what] of [['sBtn', main, 'the song'], ['oBtn', orig, 'the original']]) { const b = $(btn), busy = !!d.need, l = (d.playing || busy ? 'Pause ' : 'Play ') + what; b.classList.toggle('playing', d.playing || busy); b.parentNode.classList.toggle('live', d.playing || busy); if (b.title !== l) { b.title = l; b.setAttribute('aria-label', l); } }
     $('oBtn').disabled = $('inOrig').disabled; if (sel) $('oRow').style.setProperty('--c', sel.pal[0]);
     for (const [to, v] of [['mName', song.title], ['mWho', 'The Avalanches'], ['oName', $('sName').textContent], ['oWho', $('sWho').textContent]]) if ($(to).textContent !== v) $(to).textContent = v;
   }
@@ -201,9 +207,9 @@ async function save() {
 addEventListener('beforeunload', e => { if (canEdit && patches().length) e.preventDefault(); });
 function setEditing(v) { editing = v; $('editBtn').setAttribute('aria-pressed', v); $('editBtn').textContent = v ? 'Back to the record' : 'Timing tool'; document.body.classList.toggle('tooling', v); $('tool').hidden = !v; draw(); if (v) tool.open(); }
 $('editBtn').onclick = () => setEditing(!editing);
-$('play').onclick = () => { mark(); if (main.playing) main.pause(); else { orig.pause(); main.play(); } };
+$('play').onclick = () => { mark(); if (main.playing || main.need) main.pause(); else { orig.pause(); main.play(); } };
 $('sBtn').onclick = () => $('play').click(); $('oBtn').onclick = () => $('inOrig').click();
-$('inSong').onclick = () => playSong(editing ? 1.5 : 0); $('inOrig').onclick = () => { if (!editing && orig.playing) { orig.pause(); mark(); } else playOrig(() => mark()); }; $('ab').onclick = backAndForth; $('both').onclick = both;
+$('inSong').onclick = () => playSong(editing ? 1.5 : 0); $('inOrig').onclick = () => { if (!editing && (orig.playing || orig.need)) { orig.pause(); mark(); } else playOrig(() => mark()); }; $('ab').onclick = backAndForth; $('both').onclick = both;
 function seeker(cv, deck, dur) { const go = e => { const r = cv.getBoundingClientRect(); deck.seek(clamp((e.clientX - r.left) / r.width, 0, 1) * dur()); }; cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); go(e); cv.onpointermove = go; }; cv.onpointerup = cv.onpointercancel = () => cv.onpointermove = null; cv.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); deck.seek(clamp(deck.now() + d * (e.shiftKey ? 5 : 1), 0, dur())); } }; }
 seeker($('songStrip'), main, () => song.dur); seeker($('origStrip'), orig, () => orig.dur());
 const typing = e => /SELECT/.test(e.target.tagName) || (e.target.tagName === 'INPUT' && e.target.type !== 'checkbox');
