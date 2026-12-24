@@ -184,7 +184,7 @@ function frame() {
     const od = orig.dur(), a = sel ? origAt(sel) : 0; strip($('origStrip'), od, orig.now(), sel && od ? [[a, Math.min(od, a + origLen(sel)), sel.pal[0], 1]] : []);
     $('songT').textContent = fmt(t) + ' / ' + fmt(song.dur); $('origT').textContent = od && origYT(sel) ? fmt(orig.now()) + ' / ' + fmt(od) : '';
     $('songStrip').setAttribute('aria-valuenow', Math.round(t)); $('songStrip').setAttribute('aria-valuetext', fmt(t)); $('origStrip').setAttribute('aria-valuenow', Math.round(orig.now()));
-    $('play').textContent = main.playing ? 'Pause song' : 'Play song';
+    document.body.classList.toggle('spinning', main.playing); $('play').textContent = main.playing ? 'Pause song' : 'Play song';
     for (const [btn, d, what] of [['sBtn', main, 'the song'], ['oBtn', orig, 'the original']]) { const b = $(btn), busy = !!d.need, l = (d.playing || busy ? 'Pause ' : 'Play ') + what; b.classList.toggle('playing', d.playing || busy); b.parentNode.classList.toggle('live', d.playing || busy); if (b.title !== l) { b.title = l; b.setAttribute('aria-label', l); } }
     $('oBtn').disabled = $('inOrig').disabled; if (sel) $('oRow').style.setProperty('--c', sel.pal[0]);
     for (const [to, v] of [['mName', song.title], ['mWho', 'The Avalanches'], ['oName', $('sName').textContent], ['oWho', $('sWho').textContent]]) if ($(to).textContent !== v) $(to).textContent = v;
@@ -227,7 +227,9 @@ new ResizeObserver(fit).observe($('wallBox'));
   [songs, edits, canEdit] = await Promise.all([get('songs.json', []), get('edits.json', {}), false]);
   if (!songs.length) { $('title').textContent = "The songs didn't load"; return; }
   $('editBtn').hidden = !canEdit; saved = JSON.stringify(edits);
-  $('songs').replaceChildren(...songs.map(s => { const b = document.createElement('button'); b.textContent = s.title; b.dataset.id = s.id; b.onclick = () => openSong(s.id); return b; }));
+  $('songs').replaceChildren(...songs.map(s => { const b = document.createElement('button'), d = document.createElement('i'), n = document.createElement('span'), c = THEMES[s.title] ?? T;
+    n.textContent = s.title; b.append(d, n); b.title = s.title; b.setAttribute('aria-label', s.title); b.dataset.id = s.id; b.onclick = () => openSong(s.id);
+    for (const [k, v] of [['--v', c.vinyl], ['--l', c.label], ['--k', c.sky[1]], ['--d', c.labInk]]) b.style.setProperty(k, v); return b; }));
   openSong(songs[0].id); requestAnimationFrame(frame);
   window.onYouTubeIframeAPIReady = () => { main.boot(); orig.boot(); };
   const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => { $('sWho').textContent = 'No connection to YouTube, so nothing can play'; }; document.head.append(s);
